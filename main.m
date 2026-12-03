@@ -50,11 +50,11 @@ static NSArray<App *> *discoverApps(void) {
     for (NSString *root in searchRoots()) {
         NSDirectoryEnumerator *e = [fm enumeratorAtURL:[NSURL fileURLWithPath:root]
                             includingPropertiesForKeys:nil
-                                               options:NSDirectoryEnumerationSkipsPackageDescendants |
-                                                       NSDirectoryEnumerationSkipsHiddenFiles
+                                               options:NSDirectoryEnumerationSkipsPackageDescendants
                                           errorHandler:nil];
         for (NSURL *u in e) {
-            if ([u.pathExtension isEqualToString:@"app"]) add(u.path);
+            if ([u.lastPathComponent hasPrefix:@"."]) [e skipDescendants];
+            else if ([u.pathExtension isEqualToString:@"app"]) add(u.path);
             else if (e.level >= 3) [e skipDescendants];
         }
     }
