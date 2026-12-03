@@ -133,6 +133,19 @@ static NSArray<App *> *rank(NSString *query, NSArray<App *> *apps) {
 
 @implementation Panel
 - (BOOL)canBecomeKeyWindow { return YES; }
+
+// Manually route editing shortcuts
+- (BOOL)performKeyEquivalent:(NSEvent *)e {
+    NSEventModifierFlags mods = e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagShift |
+                                                   NSEventModifierFlagOption | NSEventModifierFlagControl);
+    if (mods == NSEventModifierFlagCommand) {
+        NSDictionary *map = @{@"a": @"selectAll:", @"c": @"copy:", @"v": @"paste:",
+                              @"x": @"cut:", @"z": @"undo:"};
+        NSString *sel = map[e.charactersIgnoringModifiers];
+        if (sel && [NSApp sendAction:NSSelectorFromString(sel) to:nil from:self]) return YES;
+    }
+    return [super performKeyEquivalent:e];
+}
 @end
 
 @interface ResultsView : NSView
