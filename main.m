@@ -2,13 +2,21 @@
 
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
+#include <wctype.h>
+
+#define MAX_NAME 128
+#define MAX_QUERY 64
 
 static const CGFloat kWidth = 512, kFieldH = 56, kRowH = 40, kPad = 6;
 static const NSUInteger kMaxRows = 5;
 
 #pragma mark - Index
 
-@interface App : NSObject
+@interface App : NSObject {
+@public
+    unichar orig[MAX_NAME], lower[MAX_NAME];
+    int len, score;
+}
 @property (copy) NSString *name, *path;
 @end
 
@@ -17,6 +25,9 @@ static const NSUInteger kMaxRows = 5;
     App *a = [App new];
     a.path = path;
     a.name = path.lastPathComponent.stringByDeletingPathExtension;
+    a->len = (int)MIN(a.name.length, MAX_NAME);
+    [a.name getCharacters:a->orig range:NSMakeRange(0, a->len)];
+    for (int i = 0; i < a->len; i++) a->lower[i] = towlower(a->orig[i]);
     return a;
 }
 @end
@@ -51,16 +62,65 @@ static NSArray<App *> *discoverApps(void) {
     return apps;
 }
 
-// Case-insensitive substring match, alphabetical.
+#pragma mark - Fuzzy matching
+
+static int boundaryBonus(const unichar *s, int j) {
+    if (j == 0) return 10;
+    unichar p = s[j - 1], c = s[j];
+    if (p == ' ' || p == '-' || p == '_' || p == '.' || p == '(') return 8;
+    if (iswlower(p) && iswupper(c)) return 7;
+    if (!iswdigit(p) && iswdigit(c)) return 4;
+    return 0;
+}
+
+static int fuzzyScore(const unichar *q, int n, App *a) {
+    int m = a->len, i = 0;
+    if (n == 0 || n > m) return INT_MIN;
+    for (int j = 0; j < m && i < n; j++)
+        if (a->lower[j] == q[i]) i++;
+    if (i < n) return INT_MIN;
+
+    const int NEG = INT_MIN / 2;
+    int prev[MAX_NAME], cur[MAX_NAME];
+    for (i = 0; i < n; i++) {
+        int gap = NEG; // best prev[k] - (j - k - 1) over k <= j - 2
+        for (int j = 0; j < m; j++) {
+            if (i > 0 && j >= 2) gap = MAX(gap, prev[j - 2]) - 1;
+            int s = NEG;
+            if (a->lower[j] == q[i]) {
+                int bonus = 16 + boundaryBonus(a->orig, j);
+                if (i == 0) {
+                    s = bonus - MIN(j, 8);
+                } else {
+                    int best = MAX(gap, j > 0 ? prev[j - 1] + 12 : NEG);
+                    if (best > NEG / 2) s = best + bonus;
+                }
+            }
+            cur[j] = s;
+        }
+        memcpy(prev, cur, m * sizeof(int));
+    }
+    int best = NEG;
+    for (int j = 0; j < m; j++) best = MAX(best, prev[j]);
+    return best > NEG / 2 ? best - m / 3 : INT_MIN;
+}
+
 static NSArray<App *> *rank(NSString *query, NSArray<App *> *apps) {
-    query = [query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-    if (!query.length) return @[];
+    query = [query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].lowercaseString;
+    int n = (int)MIN(query.length, MAX_QUERY);
+    if (!n) return @[];
+    unichar q[MAX_QUERY];
+    [query getCharacters:q range:NSMakeRange(0, n)];
 
     NSMutableArray<App *> *hits = [NSMutableArray array];
-    for (App *a in apps)
-        if ([a.name rangeOfString:query options:NSCaseInsensitiveSearch].location != NSNotFound)
-            [hits addObject:a];
+    for (App *a in apps) {
+        int s = fuzzyScore(q, n, a);
+        if (s == INT_MIN) continue;
+        a->score = s;
+        [hits addObject:a];
+    }
     [hits sortUsingComparator:^NSComparisonResult(App *x, App *y) {
+        if (x->score != y->score) return x->score > y->score ? NSOrderedAscending : NSOrderedDescending;
         return [x.name localizedCaseInsensitiveCompare:y.name];
     }];
     return [hits subarrayWithRange:NSMakeRange(0, MIN(hits.count, kMaxRows))];
