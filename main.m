@@ -1,6 +1,6 @@
 // lola: run apps fast
 
-#import <Cocoa/Cocoa.h>
+#import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 #include <wctype.h>
 

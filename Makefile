@@ -1,7 +1,7 @@
 BIN     = lola
 CC      = clang
 CFLAGS  = -fobjc-arc -O2 -Wall -mmacosx-version-min=12.0
-LDFLAGS = -framework Cocoa -framework Carbon
+LDFLAGS = -framework AppKit -framework Carbon
 
 all: $(BIN)
 
