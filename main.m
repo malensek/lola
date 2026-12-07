@@ -252,14 +252,14 @@ static OSStatus hotKeyHandler(EventHandlerCallRef next, EventRef e, void *ctx) {
     EventTypeSpec spec = {kEventClassKeyboard, kEventHotKeyPressed};
     OSStatus status = InstallApplicationEventHandler(&hotKeyHandler, 1, &spec, (__bridge void *)self, NULL);
     if (status != noErr) {
-        NSLog(@"Failed to install hotkey handler (OSStatus %d)", (int)status);
+        NSLog(@"Could not install hotkey handler (status %d)", (int)status);
         exit(EXIT_FAILURE);
     }
     EventHotKeyID hid = {'lola', 1};
     EventHotKeyRef ref;
     status = RegisterEventHotKey(kVK_Space, optionKey, hid, GetApplicationEventTarget(), 0, &ref);
     if (status != noErr) {
-        NSLog(@"Failed to register Option-Space hotkey (OSStatus %d)", (int)status);
+        NSLog(@"Failed to register shortcut (status %d); is it already taken?", (int)status);
         exit(EXIT_FAILURE);
     }
 }
@@ -320,7 +320,7 @@ static OSStatus hotKeyHandler(EventHandlerCallRef next, EventRef e, void *ctx) {
     [NSWorkspace.sharedWorkspace openApplicationAtURL:[NSURL fileURLWithPath:a.path]
                                         configuration:[NSWorkspaceOpenConfiguration configuration]
                                     completionHandler:^(NSRunningApplication *app, NSError *error) {
-        if (error) NSLog(@"Failed to launch %@: %@", a.path, error);
+        if (error) NSLog(@"Open failed: %@", error.localizedDescription);
     }];
 }
 
