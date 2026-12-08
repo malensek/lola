@@ -1,6 +1,6 @@
 BIN     = lola
 CC      = clang
-CFLAGS  = -fobjc-arc -O2 -Wall -mmacosx-version-min=12.0
+CFLAGS  = -fobjc-arc -O2 -Wall -Wextra -mmacosx-version-min=12.0
 LDFLAGS = -framework AppKit -framework Carbon
 PREFIX ?= $(HOME)/.local
 LAUNCH_AGENTS_DIR ?= $(HOME)/Library/LaunchAgents

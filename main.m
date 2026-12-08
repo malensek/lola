@@ -189,6 +189,8 @@ static NSArray<App *> *rank(NSString *query, NSArray<App *> *apps) {
 @end
 
 static OSStatus hotKeyHandler(EventHandlerCallRef next, EventRef e, void *ctx) {
+    (void)next;
+    (void)e;
     [(__bridge Launcher *)ctx toggle];
     return noErr;
 }
@@ -320,6 +322,7 @@ static OSStatus hotKeyHandler(EventHandlerCallRef next, EventRef e, void *ctx) {
     [NSWorkspace.sharedWorkspace openApplicationAtURL:[NSURL fileURLWithPath:a.path]
                                         configuration:[NSWorkspaceOpenConfiguration configuration]
                                     completionHandler:^(NSRunningApplication *app, NSError *error) {
+        (void)app;
         if (error) NSLog(@"Open failed: %@", error.localizedDescription);
     }];
 }
