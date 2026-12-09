@@ -18,6 +18,8 @@ static const NSUInteger kMaxRows = 5;
     int len, score;
 }
 @property (copy) NSString *name, *path;
+@property NSImage *icon; // rasterized off-thread, published and read on the main thread
+@property BOOL iconLoading; // main-thread-only request deduplication
 @end
 
 @implementation App
@@ -31,6 +33,27 @@ static const NSUInteger kMaxRows = 5;
     return a;
 }
 @end
+
+static NSImage *loadIcon(NSString *path) {
+    NSImage *source = [NSWorkspace.sharedWorkspace iconForFile:path];
+    NSImage *icon = [[NSImage alloc] initWithSize:NSMakeSize(32, 32)];
+    for (NSInteger scale = 1; scale <= 2; scale++) {
+        NSInteger pixels = 32 * scale;
+        NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
+            initWithBitmapDataPlanes:NULL pixelsWide:pixels pixelsHigh:pixels
+            bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+            colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+        if (!rep) return nil;
+        [NSGraphicsContext saveGraphicsState];
+        NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+        [source drawInRect:NSMakeRect(0, 0, pixels, pixels) fromRect:NSZeroRect
+                operation:NSCompositingOperationCopy fraction:1];
+        [NSGraphicsContext restoreGraphicsState];
+        rep.size = NSMakeSize(32, 32);
+        [icon addRepresentation:rep];
+    }
+    return icon;
+}
 
 static NSArray<NSString *> *searchRoots(void) {
     return @[@"/Applications", @"/System/Applications",
@@ -169,9 +192,11 @@ static NSArray<App *> *rank(NSString *query, NSArray<App *> *apps) {
             [NSColor.selectedContentBackgroundColor setFill];
             [[NSBezierPath bezierPathWithRoundedRect:row xRadius:10 yRadius:10] fill];
         }
+        [a.icon drawInRect:NSMakeRect(NSMinX(row) + 8, NSMinY(row) + 4, 32, 32) fromRect:NSZeroRect
+                 operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
         NSDictionary *attrs = sel ? hilite : normal;
         CGFloat h = [a.name sizeWithAttributes:attrs].height;
-        [a.name drawAtPoint:NSMakePoint(NSMinX(row) + 12, NSMidY(row) - h / 2) withAttributes:attrs];
+        [a.name drawAtPoint:NSMakePoint(NSMinX(row) + 50, NSMidY(row) - h / 2) withAttributes:attrs];
     }
 }
 
@@ -201,10 +226,12 @@ static OSStatus hotKeyHandler(EventHandlerCallRef next, EventRef e, void *ctx) {
     NSBox *separator;
     ResultsView *list;
     NSArray<App *> *apps;
+    dispatch_queue_t iconQueue;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
     apps = discoverApps();
+    iconQueue = dispatch_queue_create("lola.icons", DISPATCH_QUEUE_SERIAL);
     [self buildUI];
     [self registerHotKey];
 }
@@ -293,6 +320,24 @@ static OSStatus hotKeyHandler(EventHandlerCallRef next, EventRef e, void *ctx) {
     list.results = rank(field.stringValue, apps);
     list.selected = 0;
     [self layout];
+    [self loadResultIcons];
+}
+
+- (void)loadResultIcons {
+    for (App *a in list.results) {
+        if (a.icon || a.iconLoading) continue;
+        a.iconLoading = YES;
+        dispatch_async(iconQueue, ^{
+            @autoreleasepool {
+                NSImage *icon = loadIcon(a.path);
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    a.icon = icon;
+                    a.iconLoading = NO;
+                    if ([self->list.results containsObject:a]) self->list.needsDisplay = YES;
+                });
+            }
+        });
+    }
 }
 
 - (void)layout {
